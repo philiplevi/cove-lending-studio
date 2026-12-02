@@ -1,3 +1,8 @@
+## V3.10.6 — Partner Commissions and ₱20,000 Per-Loan Limit
+- Separate actual owner drawings, paid partner commissions, lending expenses and capital repayments without duplicating cash outflows.
+- Historical commission allocations are protected by owner-directed, audited database migration.
+- The maximum for each new individual loan is ₱20,000, not the combined borrower exposure; product-specific smaller limits still apply.
+
 ## V3.10.5 — Whole-Peso Dashboard Display
 - All Dashboard monetary figures now display rounded whole Philippine pesos, avoiding visual clutter from centavos.
 - Financial record precision, receipt allocations, full-detail screens, accounting exports, and database values remain unchanged.

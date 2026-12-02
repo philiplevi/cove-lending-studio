@@ -4,7 +4,7 @@
  * These are CASH-BASIS management reports, not PFRS-compliant statutory accounts.
  */
 type Row=Record<string,any>;
-export type StatementSnapshot={as_of:string;summary:Row;capital:Row[];outflows:Row[];funding_conversions?:Row[];payments?:Row[];loans?:Row[]};
+export type StatementSnapshot={as_of:string;summary:Row;capital:Row[];outflows:Row[];partner_commission_cash_splits?:Row[];funding_conversions?:Row[];payments?:Row[];loans?:Row[]};
 const amountCents=(row:Row)=>row.amount_cents!==undefined?Number(row.amount_cents):Math.round(Number(row.amount||0)*100);
 const toPeso=(cents:number)=>Math.round(cents)/100;
 const cents=(pesos:unknown)=>Math.round(Number(pesos||0)*100);
@@ -29,8 +29,14 @@ export function assetSourcePosition(s:StatementSnapshot){
  const funding=(kind:string)=>sum(capital.filter(x=>classifyFunding(x.source_type)===kind));
  const disburse=(kind:string)=>sum(outflows.filter(x=>classifyOutflow(x.classification)===kind));
  const ownerContributions=funding('owner'), borrowedFunds=funding('borrowed'), unknownFunding=funding('unclassified');
- const ownerDraws=disburse('owner_draw'),borrowedRepayments=disburse('borrowed_repayment');
- const operatingExpenses=disburse('operating_expense'), financingCosts=disburse('financing_cost');
+ const originalOwner=new Map(outflows.filter(x=>classifyOutflow(x.classification)==='owner_draw').map(x=>[String(x.id),x]));
+ const assigned=new Map<string,number>();
+ for(const sp of s.partner_commission_cash_splits||[]){const id=String(sp.outflow_id||'');if(!originalOwner.has(id))continue;assigned.set(id,(assigned.get(id)||0)+amountCents(sp));}
+ for(const [id,val] of assigned)if(val<0||val>amountCents(originalOwner.get(id)!))throw Error('Invalid partner cash allocation for '+id);
+ const pooled=[...assigned.values()].reduce((a,b)=>a+b,0);
+ const ownerDraws=disburse('owner_draw')-pooled,borrowedRepayments=disburse('borrowed_repayment');
+ const operatingExpenses=disburse('operating_expense')+pooled, financingCosts=disburse('financing_cost');
+ const partnerCommissions=sum(outflows.filter(x=>classifyOutflow(x.classification)==='operating_expense'&&norm(x.category)==='partner commission'))+pooled;
  const unclassifiedOutflows=disburse('unclassified');
  const convertedFunding=sum((s.funding_conversions||[]));
  const netOwnerCapital=ownerContributions-ownerDraws+convertedFunding;
@@ -48,7 +54,7 @@ export function assetSourcePosition(s:StatementSnapshot){
  if(residual)flags.push('A reconciliation balance remains. It is not presumed to be lending profit or owner money.');
  const result={portfolio_assets:toPeso(portfolioAssets),gross_capital_infusion:toPeso(sum(capital)),owner_contributions:toPeso(ownerContributions),owner_draws:toPeso(ownerDraws),net_owner_capital:toPeso(netOwnerCapital),
   external_funding:toPeso(borrowedFunds),external_repayments:toPeso(borrowedRepayments),external_conversions:toPeso(convertedFunding),external_liability:toPeso(remainingBorrowed),
-  interest_received:toPeso(earnedInterest),operating_expenses:toPeso(operatingExpenses),financing_costs:toPeso(financingCosts),
+  interest_received:toPeso(earnedInterest),operating_expenses:toPeso(operatingExpenses),partner_commissions_paid:toPeso(partnerCommissions),financing_costs:toPeso(financingCosts),
   retained_cash_earnings:toPeso(retainedEarnings),unclassified_funding:toPeso(unknownFunding),unclassified_outflows:toPeso(unclassifiedOutflows),
   reconciliation_balance:toPeso(residual),flags,
   breakdown_valid:netOwnerCapital>=0&&remainingBorrowed>=0&&retainedEarnings>=0&&residual>=0};
@@ -59,7 +65,7 @@ export function buildFinancialStatements(open:StatementSnapshot,close:StatementS
  const opening=assetSourcePosition(open),closing=assetSourcePosition(close);
  const diff=(k:keyof typeof opening)=>Number(closing[k])-Number(opening[k]);
  const delta=(k:keyof typeof opening)=>toPeso(cents(closing[k])-cents(opening[k]));
- const interest=delta('interest_received'),opExpense=delta('operating_expenses'),finCost=delta('financing_costs');
+ const interest=delta('interest_received'),opExpense=delta('operating_expenses'),partnerFee=delta('partner_commissions_paid'),finCost=delta('financing_costs');
  const netProfit=toPeso(cents(interest)-cents(opExpense)-cents(finCost));
  const ownerContributions=delta('owner_contributions'),externalFunding=delta('external_funding'),ownerDraws=delta('owner_draws'),externalRepayments=delta('external_repayments');
  const noncashOwnerSettlements=delta('external_conversions');
@@ -74,13 +80,13 @@ export function buildFinancialStatements(open:StatementSnapshot,close:StatementS
  const cashDiff=toPeso(cents(netCash)-cents(expectedCash));
  const income:StatementLine[]=[
   {label:'Interest collected — net of reversals',amount:interest},{label:'Cash-basis lending income',amount:interest,kind:'subtotal'},
-  {label:'Operating expenses',amount:-opExpense},{label:'Financing costs / interest paid',amount:-finCost},
+  {label:'Operating expenses excluding partner commission',amount:-(opExpense-partnerFee)},{label:'Partner commissions paid',amount:-partnerFee},{label:'Financing costs / interest paid',amount:-finCost},
   {label:'Net cash-basis operating surplus',amount:netProfit,kind:'total'}
  ];
  const cashFlow:StatementLine[]=[
   {label:'Borrower collections (principal + interest)',amount:borrowerReceipts},
   {label:'Loan releases, net of cancellations',amount:-releasedNet},
-  {label:'Operating expenses paid',amount:-opExpense},
+  {label:'Operating expenses paid excluding partner commission',amount:-(opExpense-partnerFee)},{label:'Partner commissions paid',amount:-partnerFee},
   {label:'Financing costs paid',amount:-finCost},
   {label:'Net lending operating cash movement',amount:lendingCash,kind:'subtotal'},
   {label:'Owner contributions',amount:ownerContributions},
