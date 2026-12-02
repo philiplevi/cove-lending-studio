@@ -5,7 +5,10 @@ async function selectAll(client:SupabaseClient,table:string,workspace:string,lim
   const rows:Record<string,unknown>[]=[];
   for(let offset=0;offset<limit;offset+=1000){
     const query=client.from(table).select('*').eq('workspace_id',workspace);
-    const sorted=table==='installments'?query.order('loan_id').order('installment_no'):query.order(table==='legacy_baselines'?'workspace_id':table==='loan_voids'?'loan_id':'id');
+    // Some V3.10.6 tables use composite primary keys and have no `id` column.
+    // Sorting them by `id` causes PostgREST to reject the entire state request.
+    const orderKey=table==='legacy_baselines'||table==='workspace_lending_policies'?'workspace_id':table==='loan_voids'?'loan_id':table==='partner_commission_cash_splits'?'outflow_id':'id';
+    const sorted=table==='installments'?query.order('loan_id').order('installment_no'):table==='partner_commission_cash_splits'?query.order('outflow_id').order('borrower_id'):query.order(orderKey);
     const {data,error}=await sorted.range(offset,offset+999);
     if(error){
       // V3.8 tables are additive. Keep existing ledger views available if deployment precedes migration.
