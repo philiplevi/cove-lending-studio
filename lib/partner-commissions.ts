@@ -15,7 +15,7 @@ export function commissionReport(asOf:string, borrowers:Row[],loans:Row[],paymen
   if(dt(l.release_date)>asOf)continue;
   const entry=lines.get(String(l.borrower_id));if(!entry)continue;
   const rule=covered.get(String(l.borrower_id));
-  const interest=payments.filter(p=>String(p.loan_id)===String(l.id)&&dt(p.paid_on)<=asOf&&dt(p.paid_on)>=dt(rule.effective_from)).reduce((a,p)=>a+n(p.interest_cents),0);
+  const interest=payments.filter(p=>String(p.loan_id)===String(l.id)&&dt(p.paid_on)<=asOf&&dt(p.paid_on)>=dt(rule!.effective_from)).reduce((a,p)=>a+n(p.interest_cents),0);
   entry.interest_cents+=interest;
   loanLines.push({loan_id:l.id,borrower_id:l.borrower_id,borrower_name:entry.borrower_name,interest_received:peso(interest),partner_share:peso(Math.round(interest*entry.rate_bps/10000))});
  }
