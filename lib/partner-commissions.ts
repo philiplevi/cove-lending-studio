@@ -15,9 +15,15 @@ export function commissionReport(asOf:string, borrowers:Row[],loans:Row[],paymen
   if(dt(l.release_date)>asOf)continue;
   const entry=lines.get(String(l.borrower_id));if(!entry)continue;
   const rule=covered.get(String(l.borrower_id));
-  const interest=payments.filter(p=>String(p.loan_id)===String(l.id)&&dt(p.paid_on)<=asOf&&dt(p.paid_on)>=dt(rule!.effective_from)).reduce((a,p)=>a+n(p.interest_cents),0);
-  entry.interest_cents+=interest;
-  loanLines.push({loan_id:l.id,borrower_id:l.borrower_id,borrower_name:entry.borrower_name,interest_received:peso(interest),partner_share:peso(Math.round(interest*entry.rate_bps/10000))});
+  const loanPayments=payments.filter(p=>String(p.loan_id)===String(l.id)&&dt(p.paid_on)<=asOf);
+  const totalPaid=loanPayments.reduce((a,p)=>a+n(p.amount_cents),0);
+  const settled=n(l.payable_cents)>0&&totalPaid>=n(l.payable_cents);
+  const collectedInterest=loanPayments.filter(p=>dt(p.paid_on)>=dt(rule!.effective_from)).reduce((a,p)=>a+n(p.interest_cents),0);
+  // Commission becomes eligible only after the full contractual loan payable is settled.
+  // Partial collections remain visible in the loan breakdown but earn no commission.
+  const eligibleInterest=settled?collectedInterest:0;
+  entry.interest_cents+=eligibleInterest;
+  loanLines.push({loan_id:l.id,borrower_id:l.borrower_id,borrower_name:entry.borrower_name,settled,interest_received:peso(eligibleInterest),pending_interest:peso(settled?0:collectedInterest),partner_share:peso(Math.round(eligibleInterest*entry.rate_bps/10000))});
  }
  for(const [id,link] of payouts){const o=outflowMap.get(id);const loan=lookup.get(String(link.loan_id));if(!o||!loan)continue;const entry=lines.get(String(loan.borrower_id));if(entry)entry.paid_cents+=n(o.amount_cents);}
  for(const split of splits){const o=outflowMap.get(String(split.outflow_id));if(!o||o.classification!=='Owner withdrawal')continue;const entry=lines.get(String(split.borrower_id));if(entry)entry.paid_cents+=n(split.amount_cents);}
