@@ -5,7 +5,7 @@ DECLARE w uuid; own uuid; x record; prior_row jsonb; new_row jsonb;
  joan_interest bigint; keanah_interest bigint; n int; gross bigint;
  BEGIN
  SELECT b.workspace_id INTO STRICT w FROM public.borrowers b WHERE b.id='C001' AND b.name='Joan Arlalejo'
-  AND EXISTS(SELECT 1 FROM public.borrowers x WHERE x.workspace_id=b.workspace_id AND x.id='C004' AND x.name='Keanah Dumago');
+  AND EXISTS(SELECT 1 FROM public.borrowers kk WHERE kk.workspace_id=b.workspace_id AND kk.id='C004' AND kk.name='Keanah Dumago');
  PERFORM pg_advisory_xact_lock(hashtext(w::text));
  SELECT user_id INTO own FROM public.workspace_members WHERE workspace_id=w AND role='owner' ORDER BY user_id LIMIT 1;
  IF own IS NULL THEN RAISE EXCEPTION 'Workspace owner not found';END IF;
